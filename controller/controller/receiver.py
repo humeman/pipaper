@@ -72,6 +72,8 @@ class Receiver:
     _key: Key | None
     _busy: bool
     _auth_attempts: int
+    _gen: int
+    _display_lock: asyncio.Lock
 
     def __init__(self, server: DeviceServerWrapper | None = None):
         self._server = server or DeviceServerWrapper(name = _SERVER_NAME)
@@ -87,6 +89,8 @@ class Receiver:
         self._owner = None
         self._busy = False
         self._auth_attempts = 0
+        self._gen = 0
+        self._display_lock = asyncio.Lock()
         self._server.read_request_func = self._on_read
         self._server.write_request_func = self._on_write
 
@@ -111,6 +115,7 @@ class Receiver:
         mtu = self._server.mtu or 23
         if char.uuid == _SESSION_UUID:
             if self._state == ReceiverState.IDLE or self._state == ReceiverState.CLOSED:
+                self._gen += 1
                 self._key = Key()
                 self._key.start()
                 self._last_ping = time.time()
@@ -120,7 +125,7 @@ class Receiver:
                 self._auth_attempts = 0
                 self._set_state(ReceiverState.WAITING, str(self._auth_attempts))
                 self._tasks.run(
-                    self._display_code()
+                    self._display_code(self._gen)
                 )
                 return bytearray(self._key.salt + mtu.to_bytes(4, "big"))
 
@@ -203,7 +208,7 @@ class Receiver:
                 self._busy = True
 
                 self._tasks.run(
-                    self._handle_safe(frame),
+                    self._handle_safe(frame, self._key, self._gen),
                 )
 
         elif char.uuid == _RESP_I_UUID:
@@ -268,24 +273,24 @@ class Receiver:
             ReceiverState.OK
         ] and self._owner == dev:
             print(f"{dev}: owner disconnected, going idle")
-            await self._cleanup_session()
-            self._set_state(ReceiverState.IDLE)
+            await self._end_session(ReceiverState.IDLE, None, kick = False)
 
-    async def _display_code(self) -> None:
-        if self._state != ReceiverState.WAITING:
-            print("already closed")
-            return
+    async def _display_code(self, gen: int) -> None:
+        async with self._display_lock:
+            if gen != self._gen or self._key is None:
+                print("session ended before the code could be shown")
+                return
 
-        await config.backup()
-        assert self._key is not None # impossible
-        await config.write(
-            SetConfigRequest(
-                type = ConfigTypes.TEXT,
-                config = TextConfig(
-                    text = f"Pairing code: {self._key.code}\nVisit {_UI_URL} in Chrome"
+            code = self._key.code # key can disappear while awaiting
+            await config.backup()
+            await config.write(
+                SetConfigRequest(
+                    type = ConfigTypes.TEXT,
+                    config = TextConfig(
+                        text = f"Pairing code: {code}\nVisit {_UI_URL} in Chrome"
+                    )
                 )
             )
-        )
 
     def _set_state(self, state: ReceiverState, extra: str | None = None) -> None:
         if extra and state not in [ReceiverState.WAITING, ReceiverState.CLOSED]:
@@ -293,33 +298,40 @@ class Receiver:
         self._state = state
         self._state_extra = extra
 
-    async def _respond(self, res: Response) -> None:
+    async def _respond(self, res: Response, key: Key, gen: int) -> None:
         data = res.model_dump_json()
-        assert self._key is not None # impossible
-        enc = await self._key.encrypt(data)
+        enc = await key.encrypt(data)
+
+        if gen != self._gen:
+            return
 
         self._tx = enc
         self._res_i = 0
 
-    async def _handle_safe(self, frame: bytes) -> None:
+    async def _handle_safe(self, frame: bytes, key: Key | None, gen: int) -> None:
         try:
-            await self._handle(frame)
+            assert key is not None # impossible
+            await self._handle(frame, key, gen)
         except Exception as _:  # noqa: BLE001
             traceback.print_exc()
-            await self._respond(Response(
-                ok = False,
-                error = "unexpected error"
-            ))
+            if key is not None:
+                await self._respond(Response(
+                    ok = False,
+                    error = "unexpected error"
+                ), key, gen)
         finally:
-            self._last_ping = time.time()
-            self._busy = False
+            if gen == self._gen:
+                self._last_ping = time.time()
+                self._busy = False
 
-    async def _handle(self, frame: bytes) -> None:
-        assert self._key is not None # impossible
+    async def _handle(self, frame: bytes, key: Key, gen: int) -> None:
         try:
-            plain = await self._key.decrypt(frame)
+            plain = await key.decrypt(frame)
 
         except CryptFailedError:
+            if gen != self._gen:
+                return
+
             if self._state == ReceiverState.WAITING:
                 self._auth_attempts += 1
                 if self._auth_attempts > _MAX_AUTH_ATTEMPTS:
@@ -329,26 +341,33 @@ class Receiver:
                     self._set_state(ReceiverState.WAITING, str(self._auth_attempts))
             return
 
+        if gen != self._gen:
+            return
+
         req = Request.model_validate_json(plain)
 
         if self._state == ReceiverState.WAITING:
             if req.hello:
-                await config.restore()
+                async with self._display_lock:
+                    await config.restore()
+                if gen != self._gen:
+                    return
                 self._set_state(ReceiverState.OK)
                 await self._respond(Response(
                     ok = True
-                ))
+                ), key, gen)
             else:
                 await self._respond(Response(
                     ok = False,
                     error = "not live"
-                ))
+                ), key, gen)
+            return
 
         if req.hello:
             await self._respond(Response(
                 ok = False,
                 error = "already live"
-            ))
+            ), key, gen)
 
         elif req.set_network:
             await nmcli.set_network(
@@ -357,7 +376,7 @@ class Receiver:
             )
             await self._respond(Response(
                 ok = True
-            ))
+            ), key, gen)
 
         elif req.set_config:
             await config.write(
@@ -365,37 +384,48 @@ class Receiver:
             )
             await self._respond(Response(
                 ok = True
-            ))
+            ), key, gen)
 
         elif req.ping:
             await self._respond(Response(
                 ok = True
-            ))
+            ), key, gen)
 
         else:
             await self._respond(Response(
                 ok = False,
                 error = "command not implemented"
-            ))
+            ), key, gen)
 
-    async def _cleanup_session(self) -> None:
-        await config.restore()
+    async def _end_session(
+        self,
+        state: ReceiverState,
+        reason: str | None,
+        kick: bool
+    ) -> None:
+        if self._state not in [ReceiverState.WAITING, ReceiverState.OK]:
+            return
+
+        dev = self._owner
+
+        self._gen += 1
         self._owner = None
         self._key = None
         self._rx = bytearray()
         self._tx = None
         self._res_i = 0
         self._busy = False
+        self._set_state(state, reason)  # a new session may begin from here
+
+        async with self._display_lock:
+            await config.restore()
+
+        if kick and dev is not None:
+            assert self._bluez is not None # impossible
+            await self._bluez.disconnect(dev)
 
     async def _disconnect(self, dev: str | None, reason: str) -> None:
-        await self._cleanup_session()
-
-        if dev is None:
-            print("can't disconnect, dev not set")
-            return
-
-        assert self._bluez is not None # impossible
-        await self._bluez.disconnect(dev)
+        await self._end_session(ReceiverState.CLOSED, reason, kick = True)
 
     async def _watch(self) -> None:
         while True:
