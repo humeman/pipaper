@@ -1,0 +1,6 @@
+{
+  "name": "pipaper-app",
+  "private": true,
+  "type": "module",
+  "description": "Static web client for pipaper. No dependencies; Node is only needed to run the tests."
+}

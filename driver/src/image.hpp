@@ -1,6 +1,7 @@
 #ifndef IMAGE_HPP
 #define IMAGE_HPP
 
+#include <istream>
 #include <string>
 #include <vector>
 #include <memory>
@@ -19,6 +20,13 @@ public:
      * @return A unique_ptr to the loaded Image.
      */
     static std::unique_ptr<Image> read(const std::string& filename);
+
+    /**
+     * @brief Decodes an image held in memory (the bytes of a whole file).
+     *
+     * @throws std::runtime_error if the bytes aren't a valid PBM.
+     */
+    static std::unique_ptr<Image> decode(const std::string& bytes);
 
     virtual int getWidth() const = 0;
     virtual int getHeight() const = 0;
@@ -43,6 +51,7 @@ public:
 class PbmImage : public Image {
 public:
     PbmImage(const std::string& filename);
+    explicit PbmImage(std::istream& stream);
 
     int getWidth() const override { return width; }
     int getHeight() const override { return height; }
@@ -53,7 +62,7 @@ private:
     int height;
     std::vector<bool> data;
 
-    void load(const std::string& filename);
+    void load(std::istream& stream);
 };
 
 #endif // IMAGE_HPP

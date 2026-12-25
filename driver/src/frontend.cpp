@@ -63,7 +63,7 @@ bool Frontend::Step() {
             return false;
         }
 
-        Log("config changed, redrawing display");
+        Log("display content changed, redrawing");
         present_(bitmap);
         lastPresented_ = std::move(bitmap);
         return true;

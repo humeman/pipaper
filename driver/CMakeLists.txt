@@ -19,6 +19,7 @@ add_library(pipaper_render STATIC
 	src/image.cpp
 	src/renderer.cpp
 	src/text_renderer.cpp
+	src/layout_renderer.cpp
 	src/frontend.cpp
 )
 target_include_directories(pipaper_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

@@ -9,11 +9,21 @@ from bless import (
     GATTCharacteristicProperties,  # pyright: ignore[reportPrivateImportUsage]
 )
 from bless.backends.bluezdbus.server import BlessServerBlueZDBus
+from pydantic import ValidationError
 
 from . import config, nmcli
 from .bluez import BlueZ
 from .crypto import CryptFailedError, Key
-from .data import ConfigTypes, Request, Response, SetConfigRequest, TextConfig
+from .data import (
+    ConfigTypes,
+    Request,
+    Response,
+    Screen,
+    SetConfigRequest,
+    SetScreensRequest,
+    TextConfig,
+)
+from .scheduler import Scheduler
 from .tasks import Tasks
 
 _SERVICE_UUID = "7fe70d7a-a4a2-4678-9ee3-24f1f67028a0"
@@ -30,10 +40,16 @@ _UI_URL = "pipaper.csenneff.dev"
 _INIT_TIMEOUT_SECONDS = 60
 _TIMEOUT_INTERVAL_SECONDS = 15
 
+# Responses are small BLE messages; a layout with many mistakes shouldn't make
+# an enormous one.
+_MAX_ERROR_LENGTH = 300
+
 _FIRST = 1
 _LAST = 2
 
-_MAX_RX_SIZE = 20480
+# One encrypted request frame, which is buffered whole. Keep in step with
+# MAX_REQUEST_LENGTH in app/js/constants.js.
+_MAX_RX_SIZE = 65536
 
 _MAX_AUTH_ATTEMPTS = 10
 
@@ -74,11 +90,15 @@ class Receiver:
     _auth_attempts: int
     _gen: int
     _display_lock: asyncio.Lock
+    _rx_overflow: bool
+    _scheduler: Scheduler
 
-    def __init__(self, server: DeviceServerWrapper | None = None):
+    def __init__(self, server: DeviceServerWrapper | None = None, scheduler: Scheduler | None = None):
         self._server = server or DeviceServerWrapper(name = _SERVER_NAME)
         self._key = None
         self._rx = bytearray()
+        self._rx_overflow = False
+        self._scheduler = scheduler or Scheduler()
         self._tx = None
         self._state = ReceiverState.IDLE
         self._state_extra = None
@@ -96,6 +116,8 @@ class Receiver:
 
     async def start(self) -> None:
         await config.restore()
+        await self._scheduler.load()
+        self._tasks.run(self._scheduler.run())
         await self._server.add_gatt({
             _SERVICE_UUID: {
                 _SESSION_UUID:  {"Properties": GATTCharacteristicProperties.read,  "Permissions": GATTAttributePermissions.readable,  "Value": None},
@@ -189,16 +211,27 @@ class Receiver:
 
             if flags & _FIRST:
                 self._rx.clear()
+                self._rx_overflow = False
 
-            self._rx += chunk
-            if len(self._rx) > _MAX_RX_SIZE:
-                print("warn: above max RX size, ignoring")
-                return
+            if not self._rx_overflow:
+                self._rx += chunk
+                if len(self._rx) > _MAX_RX_SIZE:
+                    print("warn: above max RX size, discarding the request")
+                    self._rx = bytearray()
+                    self._rx_overflow = True
 
             if flags & _LAST:
                 if self._busy:
                     print("warn: request while busy, dropping")
                     self._rx = bytearray()
+                    self._rx_overflow = False
+                    return
+
+                if self._rx_overflow:
+                    # Say so, instead of leaving the client to time out.
+                    self._rx_overflow = False
+                    self._busy = True
+                    self._tasks.run(self._reject(self._key, self._gen, "request too large"))
                     return
 
                 frame = bytes(self._rx)
@@ -282,12 +315,14 @@ class Receiver:
                 return
 
             code = self._key.code # key can disappear while awaiting
+            await self._scheduler.pause() # or it would draw over the code
             await config.backup()
             await config.write(
                 SetConfigRequest(
                     type = ConfigTypes.TEXT,
                     config = TextConfig(
-                        text = f"Pairing code: {code}\nVisit {_UI_URL} in Chrome"
+                        text = f"Pairing code:\n{code}\n\n{_UI_URL}",
+                        max_size = 12
                     )
                 )
             )
@@ -299,7 +334,7 @@ class Receiver:
         self._state_extra = extra
 
     async def _respond(self, res: Response, key: Key, gen: int) -> None:
-        data = res.model_dump_json()
+        data = res.model_dump_json(exclude_none = True)
         enc = await key.encrypt(data)
 
         if gen != self._gen:
@@ -319,6 +354,15 @@ class Receiver:
                     ok = False,
                     error = "unexpected error"
                 ), key, gen)
+        finally:
+            if gen == self._gen:
+                self._last_ping = time.time()
+                self._busy = False
+
+    async def _reject(self, key: Key | None, gen: int, error: str) -> None:
+        try:
+            assert key is not None # impossible
+            await self._respond(Response(ok = False, error = error), key, gen)
         finally:
             if gen == self._gen:
                 self._last_ping = time.time()
@@ -344,12 +388,20 @@ class Receiver:
         if gen != self._gen:
             return
 
-        req = Request.model_validate_json(plain)
+        try:
+            req = Request.model_validate_json(plain)
+        except ValidationError as e:
+            await self._respond(Response(
+                ok = False,
+                error = _describe(e)
+            ), key, gen)
+            return
 
         if self._state == ReceiverState.WAITING:
             if req.hello:
                 async with self._display_lock:
                     await config.restore()
+                    await self._scheduler.resume()
                 if gen != self._gen:
                     return
                 self._set_state(ReceiverState.OK)
@@ -379,9 +431,16 @@ class Receiver:
             ), key, gen)
 
         elif req.set_config:
-            await config.write(
-                req.set_config
-            )
+            # A single config is a program of one screen.
+            await self._scheduler.set_program(SetScreensRequest(
+                screens = [Screen(type = req.set_config.type, config = req.set_config.config)]
+            ))
+            await self._respond(Response(
+                ok = True
+            ), key, gen)
+
+        elif req.set_screens:
+            await self._scheduler.set_program(req.set_screens)
             await self._respond(Response(
                 ok = True
             ), key, gen)
@@ -389,6 +448,12 @@ class Receiver:
         elif req.ping:
             await self._respond(Response(
                 ok = True
+            ), key, gen)
+
+        elif req.get_config:
+            await self._respond(Response(
+                ok = True,
+                config = await self._scheduler.get_program()
             ), key, gen)
 
         else:
@@ -419,6 +484,7 @@ class Receiver:
 
         async with self._display_lock:
             await config.restore()
+            await self._scheduler.resume()
 
         if kick and dev is not None:
             assert self._bluez is not None # impossible
@@ -445,3 +511,14 @@ class Receiver:
                 traceback.print_exc()
 
             await asyncio.sleep(1)
+
+
+def _describe(e: ValidationError) -> str:
+    """One line saying what is wrong with a request, e.g.
+    "set_config.config.elements.2.text.algin: Extra inputs are not permitted"."""
+    msg = "invalid request: " + "; ".join(
+        f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in e.errors()
+    )
+    if len(msg) > _MAX_ERROR_LENGTH:
+        msg = msg[:_MAX_ERROR_LENGTH - 3] + "..."
+    return msg

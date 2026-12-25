@@ -3,3 +3,4 @@ pydantic==2.14.4
 cryptography==51.0.1
 aiofiles==25.1.0
 dbus-next==0.2.3
+httpx==0.28.1

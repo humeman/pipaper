@@ -8,9 +8,9 @@
 #include <thread>
 
 #define CONFIG_PATH_ENV_VAR "PIPAPER_CONFIG"
-#define CONFIG_PATH_DEFAULT "config.json"
+#define CONFIG_PATH_DEFAULT "/opt/pipaper/config.json"
 #define ASSETS_DIR_ENV_VAR "PIPAPER_ASSETS_DIR"
-#define ASSETS_DIR_DEFAULT "assets"
+#define ASSETS_DIR_DEFAULT "/opt/pipaper/display/assets"
 
 // A refresh takes ~2s, so polling much faster than this gains nothing.
 static constexpr std::chrono::seconds POLL_INTERVAL(5);

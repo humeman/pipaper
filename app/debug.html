@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pipaper debug UI</title>
+</head>
+<body>
+  <h1>pipaper debug UI</h1>
+  <p id="support"></p>
+
+  <!--
+    Skeleton for the real UI. Ids are what js/app.js binds to; everything else (structure, text, CSS)
+    is free to change. Controls are enabled/disabled from the client's state.
+  -->
+
+  <section id="connection">
+    <h2>1. Connect</h2>
+    <p>Pick the Pi in the browser's chooser. The Pi then shows a pairing code on its display.</p>
+    <button type="button" id="connect">Connect</button>
+    <button type="button" id="disconnect" disabled>Disconnect</button>
+    <dl>
+      <dt>State</dt><dd id="state">disconnected</dd>
+      <dt>Session id</dt><dd id="session-sid">-</dd>
+      <dt>MTU</dt><dd id="session-mtu">-</dd>
+      <dt>Bytes per write</dt><dd id="session-chunk">-</dd>
+    </dl>
+  </section>
+
+  <section id="pairing">
+    <h2>2. Pairing code</h2>
+    <form id="pair-form">
+      <label for="code">Code shown on the display (12 characters)</label>
+      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" disabled>
+      <button type="submit" id="pair-submit" disabled>Pair</button>
+    </form>
+  </section>
+
+  <section id="display">
+    <h2>3. Show text</h2>
+    <form id="text-form">
+      <label for="text">Text</label><br>
+      <textarea id="text" name="text" rows="4" cols="40" disabled></textarea><br>
+      <label for="max-size">Largest font size in pixels (optional)</label>
+      <input id="max-size" name="max-size" type="number" min="1" step="1" disabled>
+      <button type="submit" id="text-submit" disabled>Send</button>
+    </form>
+    <button type="button" id="ping" disabled>Ping</button>
+  </section>
+
+  <p id="error" role="alert"></p>
+
+  <section id="log">
+    <h2>Log</h2>
+    <button type="button" id="clear-log">Clear</button>
+    <pre id="log-output"></pre>
+  </section>
+
+  <script type="module">
+    import { createApp } from "./js/app.js";
+    import { WebBluetoothTransport } from "./js/transport.js";
+
+    createApp(document, { createTransport: () => new WebBluetoothTransport() });
+  </script>
+</body>
+</html>

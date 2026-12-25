@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>pipaper debug UI (simulated Pi)</title>
+</head>
+<body>
+  <h1>pipaper debug UI (simulated Pi)</h1>
+  <p id="support"></p>
+  <p>
+    The same page as <code>debug.html</code>, but wired to a simulated Pi (the real controller code, run by
+    <code>app/test/pi_bridge.py</code>) instead of Bluetooth. Read the pairing code off the "Pi display" below,
+    as you would off the e-paper.
+  </p>
+
+  <section id="pi">
+    <h2>Simulated Pi</h2>
+    <p>Display: <pre id="pi-display">(loading)</pre></p>
+    <p>Receiver state: <span id="pi-state">-</span></p>
+    <label for="pi-mtu">MTU</label>
+    <select id="pi-mtu">
+      <option value="23">23 (worst case)</option>
+      <option value="185" selected>185</option>
+      <option value="517">517</option>
+    </select>
+    <button type="button" id="pi-reset">Reset Pi</button>
+    <button type="button" id="pi-drop">Drop the Bluetooth link</button>
+  </section>
+
+  <section id="connection">
+    <h2>1. Connect</h2>
+    <button type="button" id="connect">Connect</button>
+    <button type="button" id="disconnect" disabled>Disconnect</button>
+    <dl>
+      <dt>State</dt><dd id="state">disconnected</dd>
+      <dt>Session id</dt><dd id="session-sid">-</dd>
+      <dt>MTU</dt><dd id="session-mtu">-</dd>
+      <dt>Bytes per write</dt><dd id="session-chunk">-</dd>
+    </dl>
+  </section>
+
+  <section id="pairing">
+    <h2>2. Pairing code</h2>
+    <form id="pair-form">
+      <label for="code">Code shown on the display (12 characters)</label>
+      <input id="code" name="code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" disabled>
+      <button type="submit" id="pair-submit" disabled>Pair</button>
+    </form>
+  </section>
+
+  <section id="display">
+    <h2>3. Show text</h2>
+    <form id="text-form">
+      <label for="text">Text</label><br>
+      <textarea id="text" name="text" rows="4" cols="40" disabled></textarea><br>
+      <label for="max-size">Largest font size in pixels (optional)</label>
+      <input id="max-size" name="max-size" type="number" min="1" step="1" disabled>
+      <button type="submit" id="text-submit" disabled>Send</button>
+    </form>
+    <button type="button" id="ping" disabled>Ping</button>
+  </section>
+
+  <p id="error" role="alert"></p>
+
+  <section id="log">
+    <h2>Log</h2>
+    <button type="button" id="clear-log">Clear</button>
+    <pre id="log-output"></pre>
+  </section>
+
+  <script type="module">
+    import { createApp } from "../js/app.js";
+    import { BridgeTransport } from "./bridge_transport.js";
+
+    const send = (op) => fetch("/rpc", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(op),
+    }).then((response) => response.json());
+
+    const transport = new BridgeTransport(send);
+    const app = createApp(document, { createTransport: () => transport, isSupported: true });
+    document.getElementById("support").textContent = "Using the simulated Pi (no Bluetooth involved).";
+
+    const $ = (id) => document.getElementById(id);
+    async function refreshPi() {
+      const [display, state] = await Promise.all([send({ op: "display" }), send({ op: "state" })]);
+      $("pi-display").textContent = display.text ?? "(blank)";
+      $("pi-state").textContent = `${state.state}${state.extra ? ` (${state.extra})` : ""}`;
+    }
+    setInterval(() => refreshPi().catch(() => {}), 500);
+    refreshPi();
+
+    $("pi-mtu").addEventListener("change", () => send({ op: "set_mtu", mtu: Number($("pi-mtu").value) }));
+    $("pi-reset").addEventListener("click", async () => {
+      app.client.disconnect();
+      await send({ op: "reset", mtu: Number($("pi-mtu").value) });
+      app.log("simulated Pi reset");
+    });
+    $("pi-drop").addEventListener("click", () => transport.simulateLinkLoss());
+  </script>
+</body>
+</html>

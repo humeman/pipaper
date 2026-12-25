@@ -1,0 +1,68 @@
+{
+  "type": "LAYOUT",
+  "config": {
+    "elements": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "h": 22,
+        "fill": true
+      },
+      {
+        "type": "text",
+        "x": 4,
+        "y": 0,
+        "h": 22,
+        "text": "{hostname}",
+        "size": 14,
+        "align": "left",
+        "invert": true
+      },
+      {
+        "type": "text",
+        "x": -60,
+        "w": 56,
+        "y": 0,
+        "h": 22,
+        "text": "{time}",
+        "size": 14,
+        "align": "right",
+        "invert": true
+      },
+      {
+        "type": "image",
+        "asset": "logo.pbm",
+        "x": 6,
+        "y": 30
+      },
+      {
+        "type": "line",
+        "x1": 0,
+        "y1": -24,
+        "x2": -1,
+        "y2": -24
+      },
+      {
+        "type": "text",
+        "x": 70,
+        "y": 28,
+        "w": "fill",
+        "h": 70,
+        "text": "All systems nominal.\nUptime looks great, nothing to report today.",
+        "align": "left",
+        "valign": "top",
+        "max_size": 20,
+        "overflow": "ellipsis"
+      },
+      {
+        "type": "text",
+        "x": 0,
+        "y": -22,
+        "h": 22,
+        "text": "{ip}  {date}",
+        "size": 12
+      }
+    ]
+  }
+}

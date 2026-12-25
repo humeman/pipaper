@@ -10,6 +10,9 @@ includes:
   controller:
     taskfile: ./controller/Taskfile.yml
     dir: ./controller
+  app:
+    taskfile: ./app/Taskfile.yml
+    dir: ./app
 
 tasks:
   default:

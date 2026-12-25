@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>epaper (simulated Pi)</title>
+  <link rel="stylesheet" href="../css/app.css">
+  <style>
+    #sim { font: 13px/1.4 ui-monospace, monospace; background: #fffbe6; color: #222; border-bottom: 1px solid #e0d48a; padding: 6px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+    #sim pre { margin: 0; white-space: pre-wrap; max-width: 60ch; max-height: 6em; overflow: auto; }
+    #sim button, #sim select { min-height: 28px; padding: 2px 8px; font-size: 13px; color: #222; background: #fff; }
+  </style>
+</head>
+<body>
+  <!-- The real UI, wired to the real controller code through pi_bridge.py instead of Bluetooth. -->
+  <div id="sim">
+    <strong>Simulated Pi</strong>
+    <span>state: <b id="pi-state">-</b></span>
+    <span>display: <pre id="pi-display">(loading)</pre></span>
+    <label>MTU <select id="pi-mtu"><option>23</option><option selected>185</option><option>517</option></select></label>
+    <button type="button" id="pi-reset">Reset Pi</button>
+    <button type="button" id="pi-drop">Drop the link</button>
+  </div>
+  <div id="app"></div>
+
+  <script type="module">
+    import { createUi } from "../js/ui/app.js";
+    import { BridgeTransport } from "./bridge_transport.js";
+
+    const send = (op) => fetch("/rpc", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(op),
+    }).then((response) => response.json());
+
+    const transport = new BridgeTransport(send);
+    const ui = createUi(document.getElementById("app"), { createTransport: () => transport, isSupported: true });
+
+    const $ = (id) => document.getElementById(id);
+    async function refreshPi() {
+      const [display, state] = await Promise.all([send({ op: "display" }), send({ op: "state" })]);
+      $("pi-display").textContent = display.text ?? JSON.stringify(display.config) ?? "(blank)";
+      $("pi-state").textContent = `${state.state}${state.extra ? ` (${state.extra})` : ""}`;
+    }
+    setInterval(() => refreshPi().catch(() => {}), 500);
+    refreshPi();
+
+    $("pi-mtu").addEventListener("change", () => send({ op: "set_mtu", mtu: Number($("pi-mtu").value) }));
+    $("pi-reset").addEventListener("click", async () => {
+      ui.client.disconnect();
+      await send({ op: "reset", mtu: Number($("pi-mtu").value) });
+    });
+    $("pi-drop").addEventListener("click", () => transport.simulateLinkLoss());
+  </script>
+</body>
+</html>

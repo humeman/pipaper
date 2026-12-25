@@ -1,0 +1,34 @@
+version: '3'
+
+# Run from the repo root as `task app:<name>`, or from this directory as `task <name>`.
+
+vars:
+  PORT: 8000
+  FAKE_PORT: 8765
+  PYTHON: ../controller/.venv/bin/python
+
+tasks:
+  default:
+    desc: Serve the UI (same as serve).
+    cmds:
+      - task: serve
+
+  serve:
+    desc: "Serve the UI at http://localhost:{{.PORT}} (Web Bluetooth needs https or localhost). Use Chrome or Edge."
+    cmds:
+      - python3 -m http.server {{.PORT}} --bind 127.0.0.1
+
+  fake:
+    desc: "Serve the UI against a simulated Pi (the real controller code, no Bluetooth): http://localhost:{{.FAKE_PORT}}/test/fake_ui.html"
+    cmds:
+      - "{{.PYTHON}} test/pi_bridge.py --http {{.FAKE_PORT}}"
+
+  test:
+    desc: Run the JS tests (the end-to-end ones need `task controller:setup` first; they skip otherwise).
+    cmds:
+      - node --test --test-timeout=60000 "test/*.test.mjs"
+
+  vectors:
+    desc: Regenerate test/vectors.json from the controller's crypto (run after changing controller/crypto.py).
+    cmds:
+      - "{{.PYTHON}} test/gen_vectors.py"

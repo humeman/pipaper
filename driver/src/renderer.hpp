@@ -18,11 +18,13 @@
  * RendererTypeName and CreateRenderer (renderer.cpp).
  */
 enum class RendererType {
-    TEXT,
+    TEXT,   ///< one block of text filling the screen (see text_renderer.hpp)
+    LAYOUT, ///< a list of positioned text/image/rect/line elements (see layout_renderer.hpp)
 };
 
-inline constexpr std::array<RendererType, 1> ALL_RENDERER_TYPES = {
+inline constexpr std::array<RendererType, 2> ALL_RENDERER_TYPES = {
     RendererType::TEXT,
+    RendererType::LAYOUT,
 };
 
 /// The name used for this type in the JSON config (e.g. "TEXT").

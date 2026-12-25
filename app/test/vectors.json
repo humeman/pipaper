@@ -1,0 +1,40 @@
+[
+  {
+    "name": "basic",
+    "code": "abcdefghjkmn",
+    "salt": "000102030405060708090a0b0c0d0e0f",
+    "keys": {
+      "toPi": "011e7d34240339f2377937a3bb1220201b64bdc858d5e181a1fc38bb3c9a862e",
+      "fromPi": "7d066c400385f582db0bae63af93890fc1fe1fa851f12ff1466903e5d920cac0"
+    },
+    "c2s": {
+      "iv": "000102030405060708090a0b",
+      "plaintext": "{\"hello\": {}}",
+      "frame": "000102030405060708090a0bf52ce475a8b7711a52bc079b0ffe3628bb710db5c87cec2fa992092fff"
+    },
+    "s2c": {
+      "iv": "6465666768696a6b6c6d6e6f",
+      "plaintext": "{\"ok\":true,\"error\":null}",
+      "frame": "6465666768696a6b6c6d6e6f6b5726f981060e918e34d53b1ce8fa086981ab4f26524a32b97de02e893e2edeb1fdb96207308b4c"
+    }
+  },
+  {
+    "name": "unicode",
+    "code": "p2q3r4s5t6u7",
+    "salt": "f0e1d2c3b4a5968778695a4b3c2d1e0f",
+    "keys": {
+      "toPi": "5ed4823cf1b8fd8500790f6379c8c8ccccbae64422a2d996099e52007460ed56",
+      "fromPi": "4179adf99a7fb39e90511f0e65f6374684d3c7f940fcc446c93449b2b02c461a"
+    },
+    "c2s": {
+      "iv": "070707070707070707070707",
+      "plaintext": "{\"set_config\": {\"type\": \"TEXT\", \"config\": {\"text\": \"café — 日本語 😀\", \"max_size\": 20}}}",
+      "frame": "070707070707070707070707c192f23234c86df574af15fb00e2dad9754b6ac3a7089620b671005d7dac008314cf074a18c88be99361469098d34f82424c109788eb7baafd5fd7a2df4254819683056d8c692def6b14d968366ac4f0a159be338e9e65a4139969e220bd152056e5f1318585cbe31d2318c49bf4615f"
+    },
+    "s2c": {
+      "iv": "090909090909090909090909",
+      "plaintext": "{\"ok\":false,\"error\":\"nmcli failed (4): bad password\"}",
+      "frame": "090909090909090909090909c8e155d53ce6a09b5353ec739c5883fcbceb6c8897b3cf3c936f2d6901de285a6164d3fa1ba1e8f3a7ed2f9080d1331a5f4a6896faf462bd2a96172861d46b4313c5e9edfe"
+    }
+  }
+]

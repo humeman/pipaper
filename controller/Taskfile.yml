@@ -21,6 +21,11 @@ tasks:
       - python3 -m venv {{.VENV}}
       - "{{.VENV}}/bin/pip install -r requirements.txt"
 
+  test:
+    desc: Run the controller tests (needs `task controller:setup` first).
+    cmds:
+      - "{{.VENV}}/bin/python -m unittest discover -s tests -t ."
+
   clean:
     desc: Remove the virtualenv.
     cmds:

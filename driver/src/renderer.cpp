@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include "layout_renderer.hpp"
 #include "text_renderer.hpp"
 
 const char* RendererTypeName(RendererType type) {
@@ -6,6 +7,8 @@ const char* RendererTypeName(RendererType type) {
     switch (type) {
         case RendererType::TEXT:
             return "TEXT";
+        case RendererType::LAYOUT:
+            return "LAYOUT";
     }
     return "UNKNOWN";
 }
@@ -23,6 +26,8 @@ std::unique_ptr<Renderer> CreateRenderer(RendererType type, const std::string& a
     switch (type) {
         case RendererType::TEXT:
             return std::make_unique<TextRenderer>(assetsDir + "/font.ttf");
+        case RendererType::LAYOUT:
+            return std::make_unique<LayoutRenderer>(assetsDir);
     }
     throw std::invalid_argument("Unhandled renderer type");
 }
