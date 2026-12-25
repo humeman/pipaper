@@ -1,0 +1,27 @@
+version: '3'
+
+# Run from the repo root as `task controller:<name>`, or from this directory as
+# `task <name>`.
+#
+# Provisional: there is no controller code yet. `run` and `install` tasks will
+# be added alongside it.
+
+vars:
+  VENV: .venv
+
+tasks:
+  default:
+    desc: Set up the Python environment (same as setup).
+    cmds:
+      - task: setup
+
+  setup:
+    desc: Create the virtualenv and install requirements.txt into it.
+    cmds:
+      - python3 -m venv {{.VENV}}
+      - "{{.VENV}}/bin/pip install -r requirements.txt"
+
+  clean:
+    desc: Remove the virtualenv.
+    cmds:
+      - rm -rf {{.VENV}}

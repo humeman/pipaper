@@ -1,0 +1,4 @@
+bless @ git+https://github.com/kevincar/bless.git@946316ba4deac4740a31247d78de2b8c4c1fa9c4
+pydantic==2.14.4
+cryptography==51.0.1
+aiofiles==25.1.0

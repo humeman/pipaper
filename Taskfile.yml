@@ -1,0 +1,19 @@
+version: '3'
+
+# Tasks live in each component's own Taskfile and are namespaced:
+#   task driver:build        task controller:setup        task driver:test
+
+includes:
+  driver:
+    taskfile: ./driver/Taskfile.yml
+    dir: ./driver
+  controller:
+    taskfile: ./controller/Taskfile.yml
+    dir: ./controller
+
+tasks:
+  default:
+    desc: List all tasks.
+    silent: true
+    cmds:
+      - task --list

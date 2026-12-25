@@ -1,0 +1,62 @@
+version: '3'
+
+# Run from the repo root as `task driver:<name>`, or from this directory as
+# `task <name>`.
+
+vars:
+  BUILD_DIR: build
+  HOST_BUILD_DIR: build-host
+
+tasks:
+  default:
+    desc: Build the driver (same as build).
+    cmds:
+      - task: build
+
+  configure:
+    desc: Configure the CMake build for the Pi (needs WiringPi).
+    cmds:
+      - cmake -S . -B {{.BUILD_DIR}}
+
+  build:
+    desc: Build the pipaper-driver daemon (run this on the Pi).
+    deps: [configure]
+    cmds:
+      # -j2: the compiler needs a few hundred MB per job and a Zero 2 W has 512 MB.
+      - cmake --build {{.BUILD_DIR}} -j2
+
+  install:
+    desc: Build, then install and (re)start the systemd service. Asks for sudo.
+    deps: [build]
+    cmds:
+      - sudo ./install.sh
+
+  host:configure:
+    desc: Configure a hardware-free build with the preview tool and tests, for a dev machine.
+    cmds:
+      - cmake -S . -B {{.HOST_BUILD_DIR}} -DPIPAPER_HARDWARE=OFF -DPIPAPER_DEV_TOOLS=ON
+
+  host:build:
+    desc: Build the preview tool and tests (no Pi or WiringPi needed).
+    deps: [host:configure]
+    cmds:
+      - cmake --build {{.HOST_BUILD_DIR}} -j4
+
+  test:
+    desc: Run the renderer and frontend tests (no Pi needed).
+    deps: [host:build]
+    cmds:
+      - ctest --test-dir {{.HOST_BUILD_DIR}} --output-on-failure
+
+  preview:
+    desc: "Render a config file to a PBM, no hardware needed. Usage: task driver:preview -- config.json [out.pbm]"
+    deps: [host:build]
+    env:
+      PIPAPER_ASSETS_DIR: assets
+    cmds:
+      - ./{{.HOST_BUILD_DIR}}/preview {{.CLI_ARGS}}
+
+  clean:
+    desc: Remove build directories.
+    cmds:
+      - rm -rf {{.BUILD_DIR}} {{.HOST_BUILD_DIR}}
