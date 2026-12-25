@@ -1,20 +1,20 @@
 import asyncio
-import os
+import time
 import traceback
 from enum import StrEnum
 
 from bless import (
     BlessGATTCharacteristic,  # pyright: ignore[reportPrivateImportUsage]
-    BlessServer,  # pyright: ignore[reportPrivateImportUsage]
     GATTAttributePermissions,  # pyright: ignore[reportPrivateImportUsage]
     GATTCharacteristicProperties,  # pyright: ignore[reportPrivateImportUsage]
 )
+from bless.backends.bluezdbus.server import BlessServerBlueZDBus
 
-from controller.controller import nmcli
-
-from . import config
+from . import config, nmcli
+from .bluez import BlueZ
 from .crypto import CryptFailedError, Key
 from .data import ConfigTypes, Request, Response, SetConfigRequest, TextConfig
+from .tasks import Tasks
 
 _SERVICE_UUID = "7fe70d7a-a4a2-4678-9ee3-24f1f67028a0"
 _SESSION_UUID = "045d6273-9b50-46a3-b53b-fb6403f6899f"
@@ -27,54 +27,110 @@ _SERVER_NAME = "pipaper"
 
 _UI_URL = "pipaper.csenneff.dev"
 
-_INIT_TIMEOUT_SECONDS = 180
+_INIT_TIMEOUT_SECONDS = 60
+_TIMEOUT_INTERVAL_SECONDS = 15
 
 _FIRST = 1
 _LAST = 2
 
 _MAX_RX_SIZE = 20480
 
+_MAX_AUTH_ATTEMPTS = 10
+
 class ReceiverState(StrEnum):
     IDLE = "IDLE"
     WAITING = "WAITING"
     OK = "OK"
-    ERROR = "ERROR"
     CLOSED = "CLOSED"
 
+class DeviceServerWrapper(BlessServerBlueZDBus):
+    caller: str | None = None
+
+    def _device(self, options) -> str | None:
+        v = options.get("device")
+        return getattr(v, "value", v)
+
+    def read(self, char, options):
+        self.caller = self._device(options)
+        return super().read(char, options)
+
+    def write(self, char, value, options):
+        self.caller = self._device(options)
+        return super().write(char, value, options)
+
 class Receiver:
-    _server: BlessServer
+    _server: DeviceServerWrapper
     _rx: bytearray
     _tx: bytes | None
     _state: ReceiverState
     _res_i: int
     _state_extra: str | None
+    _last_ping: float | None
+    _tasks: Tasks
+    _bluez: BlueZ | None
+    _owner: str | None
+    _key: Key | None
+    _busy: bool
+    _auth_attempts: int
 
-    def __init__(self, server: BlessServer | None = None, key: Key | None = None):
-        self._server = server or BlessServer(name = _SERVER_NAME)
-        self._key = key or Key()
+    def __init__(self, server: DeviceServerWrapper | None = None):
+        self._server = server or DeviceServerWrapper(name = _SERVER_NAME)
+        self._key = None
         self._rx = bytearray()
         self._tx = None
         self._state = ReceiverState.IDLE
         self._state_extra = None
         self._response = None
         self._res_i = 0
+        self._last_ping = None
+        self._tasks = Tasks()
+        self._owner = None
+        self._busy = False
+        self._auth_attempts = 0
         self._server.read_request_func = self._on_read
         self._server.write_request_func = self._on_write
 
+    async def start(self) -> None:
+        await config.restore()
+        await self._server.add_gatt({
+            _SERVICE_UUID: {
+                _SESSION_UUID:  {"Properties": GATTCharacteristicProperties.read,  "Permissions": GATTAttributePermissions.readable,  "Value": None},
+                _DATA_UUID:     {"Properties": GATTCharacteristicProperties.write, "Permissions": GATTAttributePermissions.writeable, "Value": None},
+                _STATUS_UUID:   {"Properties": GATTCharacteristicProperties.read,  "Permissions": GATTAttributePermissions.readable,  "Value": None},
+                _RESP_UUID:     {"Properties": GATTCharacteristicProperties.read,  "Permissions": GATTAttributePermissions.readable,  "Value": None},
+                _RESP_I_UUID:   {"Properties": GATTCharacteristicProperties.write, "Permissions": GATTAttributePermissions.writeable,  "Value": None},
+
+            }
+        })
+        await self._server.start()
+        self._bluez = BlueZ(self._server.bus, self._on_connect, self._on_disconnect)
+        await self._bluez.start()
+        self._tasks.run(self._watch())
+
     def _on_read(self, char: BlessGATTCharacteristic) -> bytearray:
+        mtu = self._server.mtu or 23
         if char.uuid == _SESSION_UUID:
             if self._state == ReceiverState.IDLE or self._state == ReceiverState.CLOSED:
+                self._key = Key()
                 self._key.start()
-                asyncio.get_running_loop().run_until_complete(
+                self._last_ping = time.time()
+                self._owner = self._server.caller
+                print(f"{self._owner}: started session")
+                print(f"code: {self._key.code}")
+                self._auth_attempts = 0
+                self._set_state(ReceiverState.WAITING, str(self._auth_attempts))
+                self._tasks.run(
                     self._display_code()
                 )
-                print(f"code: {self._key.code}")
-                self._state = ReceiverState.WAITING
+                return bytearray(self._key.salt + mtu.to_bytes(4, "big"))
 
-            elif self._state == ReceiverState.WAITING:
-                return bytearray(self._key.salt)
-
-            return bytearray()
+            elif (
+                self._state == ReceiverState.WAITING
+                and self._owner is not None
+                and self._server.caller == self._owner
+            ):
+                assert self._key is not None # impossible
+                return bytearray(self._key.salt + mtu.to_bytes(4, "big"))
 
         elif char.uuid == _STATUS_UUID:
             sid = ""
@@ -86,21 +142,31 @@ class Receiver:
             return bytearray(res.encode())
 
         elif char.uuid == _RESP_UUID:
+            if self._owner is not None and self._server.caller != self._owner:
+                print(f"{self._server.caller}: non-owner attempted read")
+                return bytearray()
+
+            if self._state != ReceiverState.OK:
+                return bytearray()
+
             if self._tx is None:
                 return bytearray()
-            mtu = self._server.mtu or 23
             room = mtu - 1 - 16
             data = self._tx[self._res_i:self._res_i + room]
+            assert self._key is not None # impossible
             return bytearray(self._key.sid + len(self._tx).to_bytes(4, "big") + self._res_i.to_bytes(4, "big") + data)
 
         return bytearray()
 
-    async def _on_write(self, char: BlessGATTCharacteristic, value: bytearray) -> None:
+    def _on_write(self, char: BlessGATTCharacteristic, value: bytearray) -> None:
+        if self._owner is not None and self._server.caller != self._owner:
+            print(f"{self._server.caller}: non-owner attempted write")
+            return
+
         if char.uuid == _DATA_UUID:
             if self._state not in [
                 ReceiverState.OK,
-                ReceiverState.WAITING,
-                ReceiverState.ERROR
+                ReceiverState.WAITING
             ]:
                 print("warn: data request attempt in invalid state")
                 return
@@ -111,6 +177,7 @@ class Receiver:
 
             flags, sid, chunk = value[0], bytes(value[1:9]), value[9:]
 
+            assert self._key is not None # impossible
             if sid != self._key.sid:
                 print("warn: invalid SID on data write, ignoring")
                 return
@@ -118,22 +185,25 @@ class Receiver:
             if flags & _FIRST:
                 self._rx.clear()
 
-            elif self._state == ReceiverState.ERROR:
-                print("warn: new message on errored stream, ignoring")
-                return
-
             self._rx += chunk
             if len(self._rx) > _MAX_RX_SIZE:
                 print("warn: above max RX size, ignoring")
-                self._set_state(ReceiverState.ERROR, "message too large")
                 return
 
             if flags & _LAST:
+                if self._busy:
+                    print("warn: request while busy, dropping")
+                    self._rx = bytearray()
+                    return
+
                 frame = bytes(self._rx)
                 self._rx = bytearray()
+                self._tx = None
+                self._res_i = 0
+                self._busy = True
 
-                asyncio.get_running_loop().create_task(
-                    self._handle(frame)
+                self._tasks.run(
+                    self._handle_safe(frame),
                 )
 
         elif char.uuid == _RESP_I_UUID:
@@ -150,6 +220,7 @@ class Receiver:
 
             sid, offset_b = value[:8], value[8:]
 
+            assert self._key is not None # impossible
             if sid != self._key.sid:
                 print("warn: invalid sid on resp_id")
                 return
@@ -165,8 +236,48 @@ class Receiver:
 
             self._res_i = offset
 
+    async def _on_connect(self, dev: str) -> None:
+        if self._state in [
+            ReceiverState.WAITING,
+            ReceiverState.OK
+        ]:
+            print(f"{dev}: booting new connection, session already started")
+            assert self._bluez is not None # impossible
+            await self._bluez.disconnect(dev)
+
+        else:
+            await self._disconnect_idle(dev)
+
+    async def _disconnect_idle(self, dev: str) -> None:
+        await asyncio.sleep(_TIMEOUT_INTERVAL_SECONDS)
+        if self._state in [
+            ReceiverState.IDLE,
+            ReceiverState.CLOSED
+        ]:
+            print(f"{dev}: connected but session never started, disconnecting")
+            assert self._bluez is not None # impossible
+            await self._bluez.disconnect(dev)
+        elif self._owner != dev:
+            print(f"{dev}: connected but not the owner of the session")
+
+    async def _on_disconnect(self, dev: str) -> None:
+        print(f"{dev}: disconnected")
+
+        if self._state in [
+            ReceiverState.WAITING,
+            ReceiverState.OK
+        ] and self._owner == dev:
+            print(f"{dev}: owner disconnected, going idle")
+            await self._cleanup_session()
+            self._set_state(ReceiverState.IDLE)
+
     async def _display_code(self) -> None:
+        if self._state != ReceiverState.WAITING:
+            print("already closed")
+            return
+
         await config.backup()
+        assert self._key is not None # impossible
         await config.write(
             SetConfigRequest(
                 type = ConfigTypes.TEXT,
@@ -177,13 +288,14 @@ class Receiver:
         )
 
     def _set_state(self, state: ReceiverState, extra: str | None = None) -> None:
-        if extra and state not in [ReceiverState.CLOSED, ReceiverState.ERROR]:
+        if extra and state not in [ReceiverState.WAITING, ReceiverState.CLOSED]:
             raise ValueError("can't write extra for this state")
         self._state = state
         self._state_extra = extra
 
     async def _respond(self, res: Response) -> None:
         data = res.model_dump_json()
+        assert self._key is not None # impossible
         enc = await self._key.encrypt(data)
 
         self._tx = enc
@@ -194,23 +306,49 @@ class Receiver:
             await self._handle(frame)
         except Exception as _:  # noqa: BLE001
             traceback.print_exc()
-            self._set_state(ReceiverState.ERROR, "error while handling request")
+            await self._respond(Response(
+                ok = False,
+                error = "unexpected error"
+            ))
+        finally:
+            self._last_ping = time.time()
+            self._busy = False
 
     async def _handle(self, frame: bytes) -> None:
+        assert self._key is not None # impossible
         try:
             plain = await self._key.decrypt(frame)
 
         except CryptFailedError:
-            self._set_state(ReceiverState.ERROR, "couldn't decypt message")
+            if self._state == ReceiverState.WAITING:
+                self._auth_attempts += 1
+                if self._auth_attempts > _MAX_AUTH_ATTEMPTS:
+                    print("too many failed auth attempts on new session")
+                    await self._disconnect(self._owner, "failed authentication")
+                else:
+                    self._set_state(ReceiverState.WAITING, str(self._auth_attempts))
             return
 
         req = Request.model_validate_json(plain)
 
+        if self._state == ReceiverState.WAITING:
+            if req.hello:
+                await config.restore()
+                self._set_state(ReceiverState.OK)
+                await self._respond(Response(
+                    ok = True
+                ))
+            else:
+                await self._respond(Response(
+                    ok = False,
+                    error = "not live"
+                ))
+
         if req.hello:
             await self._respond(Response(
-                ok = True
+                ok = False,
+                error = "already live"
             ))
-            return
 
         elif req.set_network:
             await nmcli.set_network(
@@ -220,7 +358,6 @@ class Receiver:
             await self._respond(Response(
                 ok = True
             ))
-            return
 
         elif req.set_config:
             await config.write(
@@ -229,4 +366,52 @@ class Receiver:
             await self._respond(Response(
                 ok = True
             ))
+
+        elif req.ping:
+            await self._respond(Response(
+                ok = True
+            ))
+
+        else:
+            await self._respond(Response(
+                ok = False,
+                error = "command not implemented"
+            ))
+
+    async def _cleanup_session(self) -> None:
+        await config.restore()
+        self._owner = None
+        self._key = None
+        self._rx = bytearray()
+        self._tx = None
+        self._res_i = 0
+        self._busy = False
+
+    async def _disconnect(self, dev: str | None, reason: str) -> None:
+        await self._cleanup_session()
+
+        if dev is None:
+            print("can't disconnect, dev not set")
             return
+
+        assert self._bluez is not None # impossible
+        await self._bluez.disconnect(dev)
+
+    async def _watch(self) -> None:
+        while True:
+            try:
+                if self._state == ReceiverState.WAITING:
+                    assert self._last_ping is not None # impossible
+                    if time.time() > self._last_ping + _INIT_TIMEOUT_SECONDS:
+                        print("timeout waiting for authentication")
+                        await self._disconnect(self._owner, "auth timeout")
+
+                elif self._state not in [ReceiverState.CLOSED, ReceiverState.IDLE]:
+                    assert self._last_ping is not None # impossible
+                    if not self._busy and time.time() > self._last_ping + _TIMEOUT_INTERVAL_SECONDS:
+                        print("session timed out")
+                        await self._disconnect(self._owner, "session timeout")
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
+
+            await asyncio.sleep(1)

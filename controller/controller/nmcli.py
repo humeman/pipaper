@@ -14,16 +14,20 @@ async def _command(binary: str, *args: str) -> None:
         raise RuntimeError(f"{binary} failed ({process.returncode}): {content}")
 
 async def set_network(ssid: str, passkey: str) -> None:
+    try:
+        await _command(
+            "nmcli",
+            "connection",
+            "delete",
+            "id",
+            "pipaper-wifi"
+        )
+    except RuntimeError:
+        print("no connection to clean up")
+
     await _command(
         "nmcli",
-        "connection",
-        "delete",
-        "id",
-        "pipaper-wifi"
-    )
-    await _command(
-        "nmcli",
-        "--wait"
+        "--wait",
         "30",
         "dev",
         "wifi",

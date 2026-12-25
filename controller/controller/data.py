@@ -4,10 +4,6 @@ from typing import Self
 from pydantic import BaseModel, model_validator
 
 
-class RequestType(StrEnum):
-    SET_NETWORK = "SET_NETWORK"
-    SET_CONFIG = "SET_CONFIG"
-
 class SetNetworkRequest(BaseModel):
     ssid: str
     passkey: str
@@ -26,20 +22,25 @@ class SetConfigRequest(BaseModel):
 class HelloRequest(BaseModel):
     pass
 
+class PingRequest(BaseModel):
+    pass
+
 class Request(BaseModel):
-    set_network: SetNetworkRequest | None
-    set_config: SetConfigRequest | None
-    hello: HelloRequest | None
+    set_network: SetNetworkRequest | None = None
+    set_config: SetConfigRequest | None = None
+    hello: HelloRequest | None = None
+    ping: PingRequest | None = None
 
     @model_validator(mode='after')
     def confirm(self) -> Self:
         sets = [
-            self.set_network is None,
-            self.set_config is None,
-            self.hello is None
+            self.set_network,
+            self.set_config,
+            self.hello,
+            self.ping
         ]
 
-        if sum([(1 if x else 0) for x in sets]) != 1:
+        if sum([(1 if x is not None else 0) for x in sets]) != 1:
             raise ValueError("exactly one request required")
 
         return self
