@@ -2,7 +2,7 @@
 
 A mini Raspberry Pi e-paper thingy.
 
-![](image.png)
+![](doc/image.png)
 
 ---
 
