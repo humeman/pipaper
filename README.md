@@ -4,6 +4,8 @@ A mini Raspberry Pi e-paper thingy.
 
 ![](doc/image.png)
 
+[pipaper.csenneff.dev](https://pipaper.csenneff.dev)
+
 ---
 
 ## hardware
@@ -27,10 +29,18 @@ This has a few more components than I'd like, because I was lazy:
   accepts incoming connections and writes out the config file that the driver reads.
 - A regular old HTML/JS webapp ([app/](app/)). No React or anything, and can be deployed
   statically. This uses the Chrome GATT API to communicate with the device and exposes the control
-  interface.
+  interface. Hosted at [pipaper.csenneff.dev](https://pipaper.csenneff.dev).
 
 ---
 
 ## develoment
 
 Use [Taskfile](https://taskfile.dev/). Run `task` to see the targets.
+
+---
+
+## ai disclosure
+
+Most of the driver code was rewritten by Claude, and the frontend management panel was completely
+written by Claude. I tried to do most of the controller on my own, but it did some bugfixing and
+improvements as I added features.
