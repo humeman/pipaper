@@ -1,7 +1,16 @@
+import datetime
+import ipaddress
+import ssl
+import tempfile
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 from controller import sources
 from controller.sources import FetchError, Fetcher, SourceRef
@@ -111,6 +120,73 @@ class FetchTest(unittest.IsolatedAsyncioTestCase):
             await self.f.fetch(ref)
         self.assertNotIn("seekrit", str(cm.exception))
         self.assertNotIn("seekrit", repr(ref))
+
+
+def self_signed_context(host: str) -> ssl.SSLContext:
+    """A server-side TLS context with a throwaway certificate nothing trusts."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name).issuer_name(name).public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(minutes = 1))
+        .not_valid_after(now + datetime.timedelta(days = 1))
+        .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(host))]), critical = False)
+        .sign(key, hashes.SHA256())
+    )
+    with tempfile.TemporaryDirectory() as d:
+        (cert_path, key_path) = (f"{d}/cert.pem", f"{d}/key.pem")
+        with open(cert_path, "wb") as f:
+            f.write(cert.public_bytes(serialization.Encoding.PEM))
+        with open(key_path, "wb") as f:
+            f.write(key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            ))
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert_path, key_path)
+    return ctx
+
+
+class SelfSignedTest(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        cls.server.socket = self_signed_context("127.0.0.1").wrap_socket(cls.server.socket, server_side = True)
+        cls.url = f"https://127.0.0.1:{cls.server.server_port}/text"
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    async def asyncSetUp(self):
+        Api.seen.clear()
+        self.f = Fetcher()
+
+    async def asyncTearDown(self):
+        await self.f.close()
+
+    async def test_refused_unless_the_source_says_insecure(self):
+        with self.assertRaises(FetchError) as cm:
+            await self.f.fetch(SourceRef("text", self.url, "s3cret"))
+        self.assertIn("127.0.0.1", str(cm.exception))
+        self.assertEqual(Api.seen, [])   # failed in the handshake: the key never went out
+
+    async def test_accepted_when_the_source_says_insecure(self):
+        ref = SourceRef("text", self.url, "s3cret", insecure = True)
+        self.assertEqual(await self.f.fetch(ref), "hello\nworld")
+        self.assertEqual(Api.seen[0]["headers"]["Authorization"], "Bearer s3cret")
+
+    async def test_insecure_does_not_loosen_other_sources(self):
+        await self.f.fetch(SourceRef("text", self.url, insecure = True))
+        with self.assertRaises(FetchError):
+            await self.f.fetch(SourceRef("text", self.url))   # the same url, same fetcher, still checked
+        self.assertNotEqual(SourceRef("text", self.url), SourceRef("text", self.url, insecure = True))
 
 
 if __name__ == "__main__":

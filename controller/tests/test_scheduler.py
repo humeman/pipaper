@@ -155,6 +155,25 @@ class SourceTest(Harness):
         await self.advance(31)    # the shortest refresh wins
         self.assertEqual(len(self.fetches), 2)
 
+    async def test_insecure_reaches_the_fetch_and_the_result_is_found_again(self):
+        seen: list[bool] = []
+        real = self.fetch
+
+        async def fetch(ref: SourceRef):
+            seen.append(ref.insecure)
+            return await real(ref)
+
+        self.s = Scheduler(fetch=fetch, write=self.write, store=FakeStore(), clock=lambda: self.now)
+        self.responses["http://api/x"] = "v"
+        await self.s.set_program(program(layout(text(text="placeholder", source=src(insecure=True)))))
+        self.assertEqual(seen, [True])
+        self.assertEqual([e["text"] for e in self.elements()], ["v"])   # not the placeholder
+
+    async def test_secure_and_insecure_use_of_one_url_are_separate_fetches(self):
+        self.responses["http://api/x"] = "v"
+        await self.s.set_program(program(layout(text(source=src()), text(y=20, source=src(insecure=True)))))
+        self.assertEqual(len(self.fetches), 2)
+
     async def test_images(self):
         self.responses["http://api/img"] = P4
         await self.s.set_program(program(layout(

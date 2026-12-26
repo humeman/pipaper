@@ -54,6 +54,6 @@ function describePath(path, problem, program) {
     }
   }
 
-  const field = parts.filter((p) => !NOISE.test(p)).join(" › ");
+  const field = parts.filter((p) => !NOISE.test(p)).join(" > ");
   return `${where}${where && field ? ", " : ""}${field}${where || field ? ": " : ""}${problem}`;
 }

@@ -71,7 +71,7 @@ A problem with any element (unknown type, misspelled field, out-of-range number,
 | `valign`       | `"top"`, `"middle"` (default) or `"bottom"`. |
 | `line_spacing` | Extra pixels between lines, may be negative (default 0). |
 | `overflow`     | What to do with text that doesn't fit: `"clip"` (default) draws the lines that fit; `"ellipsis"` also ends the last one with `...`. |
-| `font`         | Name of a `NAME.ttf` file in the assets directory (default `font`, i.e. `font.ttf`). |
+| `font`         | Name of a `NAME.ttf` file in the assets directory (default `font`, i.e. `font.ttf`). Shipped: `jetbrains-mono`, `unbounded`, `righteous`, `vt323`, `changa-one`, `lilita-one`, `bungee`, `press-start-2p` (all under the SIL Open Font License, texts in `assets/licenses/`). A font is read the first time something uses it, so adding a file needs no restart. |
 
 **Placeholders.** These are replaced when the screen is rendered, so they stay current: `{time}` (`HH:MM`, 24 hour, in the Pi's timezone), `{date}` (`YYYY-MM-DD`), `{hostname}` and `{ip}` (the first non-loopback IPv4 address, or `no network`). Write `{{` and `}}` for literal braces. An unknown placeholder or a stray brace is an error.
 
@@ -130,7 +130,7 @@ task driver:build     # on the Pi: build/pipaper-driver
 task driver:install   # build, then install to /opt/pipaper/driver and (re)start the service
 ```
 
-The installer also starts `bluetoothd` without its MIDI plugin, through a systemd drop-in (`bluetooth.service.d/no-midi.conf`). Without it, Linux laptops running BlueZ can't stay connected to the Pi: the Pi probes the laptop's Bluetooth MIDI service, which needs an encrypted link, and since the Pi isn't pairable the connection is dropped a second or two later. Bluetooth is only restarted if the drop-in changed, and when that happens the controller has to be restarted too.
+The installer also starts `bluetoothd` without its MIDI plugin, through a systemd drop-in (`bluetooth.service.d/no-midi.conf`). Without it, Linux laptops running BlueZ can't stay connected to the Pi: the Pi probes the laptop's Bluetooth MIDI service, which needs an encrypted link, and since the Pi isn't pairable the connection is dropped a second or two later. Bluetooth is only restarted if the drop-in changed, and when that happens the controller has to be restarted too (the `pipaper-controller` service does that by itself).
 
 On the Pi you need `build-essential cmake task`, `nlohmann-json3-dev`, `libstb-dev`, and WiringPi (`libwiringpi-dev`, or the release `.deb` from the WiringPi project on newer OS images). `copy.sh` at the repo root rsyncs the project to a Pi: `PI_HOST=pi@pipaper.local ./copy.sh`.
 

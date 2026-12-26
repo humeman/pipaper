@@ -38,7 +38,7 @@ export class WebBluetoothTransport {
     if (!WebBluetoothTransport.isSupported(this.#bluetooth)) {
       throw new PipaperError(
         ErrorCode.UNSUPPORTED,
-        "Web Bluetooth isn't available here. Use Chrome or Edge, on https:// or localhost.",
+        "Web Bluetooth isn't available here. Use Chrome or Edge.",
       );
     }
 

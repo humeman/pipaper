@@ -89,11 +89,13 @@ class Source(_Element):
     images as a raw PBM file. If `key` is set it is sent as
     `Authorization: Bearer <key>`; otherwise no auth header is sent. The
     element's own text/pbm/asset is shown until the first fetch succeeds, and
-    again whenever there is no good value."""
+    again whenever there is no good value. `insecure` accepts a certificate
+    that doesn't verify (self-signed, expired, wrong name) for this source only."""
 
     url: Annotated[str, Field(min_length = 1, max_length = 2048)]
     key: Annotated[str, Field(min_length = 1, max_length = 512, pattern = r"^[\x21-\x7e]+$")] | None = None
     refresh: Annotated[int, Field(ge = MIN_REFRESH, le = 86400)] | None = None
+    insecure: bool | None = None
 
     @field_validator("url")
     @classmethod

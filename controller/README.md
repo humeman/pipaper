@@ -62,8 +62,11 @@ A `text` or `image` element in a `LAYOUT` can get its content from an HTTP(S) GE
 | `url`     | `http://` or `https://`. No credentials in the URL. |
 | `key`     | Optional. Sent as `Authorization: Bearer <key>`; with no key, no auth header is sent. |
 | `refresh` | Seconds between fetches, 10 or more (default 60). |
+| `insecure` | `true` accepts a certificate that doesn't verify (self-signed, expired, wrong name) for this source only. Default: certificates are checked. |
 
-**What the API returns.** For text, a `200` with the text as the body (UTF-8; trailing whitespace is trimmed; at most 4 KB). For an image, a `200` with a raw P1 or P4 PBM file as the body (at most 128 KB, and at most the driver's limits). Anything else is a failure: other status codes (redirects are *not* followed, so a key can't be sent somewhere else), timeouts (5 seconds), oversized or invalid bodies.
+**Self-signed certificates.** `insecure` turns off certificate checking for that one source, so anyone able to intercept traffic between the Pi and the server can read the `key` and feed the screen whatever they like. It's meant for a server on your own network. Elements with the same URL but a different `insecure` setting are separate requests.
+
+**What the API returns.** For text, a `200` with the text as the body (UTF-8; trailing whitespace is trimmed; at most 4 KB). For an image, a `200` with a raw P1 or P4 PBM file as the body (at most 128 KB, and at most the driver's limits). Anything else is a failure: other status codes (redirects are *not* followed, so a key can't be sent somewhere else), timeouts (10 seconds), oversized or invalid bodies.
 
 **When it fetches.** A screen's sources are fetched when it comes up (if older than their `refresh`) and then every `refresh` seconds while it stays up. Screens that aren't showing cost no requests. Elements that share a URL (and kind and key) share one request. If a fetch isn't back within 4 seconds the screen is drawn with what it has, and redrawn when the answer lands.
 
@@ -79,6 +82,16 @@ Keys live in `program.json` (mode 0600) and nowhere else. They are never logged,
 | `PIPAPER_PROGRAM` | `program.json` next to the config | the saved screens, with their keys |
 
 While a pairing code is on the display the scheduler is paused, then picks up again once the session ends.
+
+## Running it
+
+```bash
+task controller:install   # install to /opt/pipaper/controller and (re)start the service
+```
+
+Run this on the Pi (see `copy.sh` to get the project there). It copies the code to `/opt/pipaper/controller`, builds a virtualenv beside it (the first run needs network access and `git`, for `bless`), and sets up the `pipaper-controller` systemd service. Safe to re-run to update. Logs: `journalctl -u pipaper-controller -f`.
+
+The service runs as root, like the driver, and writes `/opt/pipaper/config.json` for it. It is meant to never stay down: it is restarted whenever it exits, waiting longer between attempts the more it fails in a row (3 seconds, growing to 30; needs systemd 254, older ones retry every 3), and systemd's "too many restarts" cutoff is switched off, because nothing on the Pi can be fixed without SSH. It also restarts whenever `bluetoothd` does, since its BlueZ registration is lost then.
 
 ## Development
 

@@ -119,7 +119,7 @@ export function createUi(root, { createTransport, isSupported = WebBluetoothTran
   function refreshDirty() {
     const changed = dirty();
     for (const el of root.querySelectorAll("[data-dirty-label]")) {
-      el.textContent = changed ? "Unsaved changes" : "Matches the Pi";
+      el.textContent = changed ? "Unsaved" : "Saved";
       el.classList.toggle("dirty", changed);
     }
     for (const el of root.querySelectorAll("[data-needs-dirty]")) el.disabled = !changed || Boolean(state.busy);
@@ -184,7 +184,7 @@ export function createUi(root, { createTransport, isSupported = WebBluetoothTran
     const result = await run(`send ${program.screens.length} page(s)`, () => client.setScreens(program));
     if (result.ok) {
       state.saved = model.serialize(program);
-      state.notice = { kind: "ok", text: "Sent. The display will update in a moment." };
+      state.notice = { kind: "ok", text: "Sent." };
       render();
     }
   }

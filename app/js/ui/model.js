@@ -72,7 +72,7 @@ export function elementSummary(el) {
   switch (el.type) {
     case "text": {
       const text = el.text ?? (el.source ? "(from a URL)" : "");
-      return text.length > 28 ? `${text.slice(0, 27)}…` : text || "(empty)";
+      return text.length > 28 ? `${text.slice(0, 25)}...` : text || "(empty)";
     }
     case "image": return el.source ? "from a URL" : el.asset ?? (el.pbm ? "uploaded PBM" : "(no image yet)");
     case "rect": return el.fill ? "filled" : "outline";

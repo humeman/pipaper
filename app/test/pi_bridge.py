@@ -92,7 +92,7 @@ class Bridge:
         async def fake_set_network(ssid: str, passkey: str) -> None:
             self.nmcli_calls.append({"ssid": ssid, "passkey": passkey})
             if ssid == "fail":
-                raise RuntimeError("nmcli failed (4): Secrets were required, but not provided")
+                raise nmcli.NetworkError(f'"{ssid}" refused the password.')
 
         nmcli.set_network = fake_set_network
 

@@ -101,7 +101,7 @@ install_bluetooth_dropin() {
     printf '%s\n' "${wanted}" > "${dropin}"
     systemctl daemon-reload
     systemctl restart bluetooth.service
-    echo "note: bluetoothd was restarted, so restart the pipaper controller too (it registers with BlueZ at startup)"
+    echo "note: bluetoothd was restarted; the pipaper-controller service restarts along with it, but a controller started by hand needs restarting (it registers with BlueZ at startup)"
 }
 
 install_bluetooth_dropin

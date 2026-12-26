@@ -32,8 +32,8 @@ export function homeView(ctx) {
 
     return h("li", { class: `page${screen.disabled ? " is-disabled" : ""}` },
       h("div", { class: "page-order" },
-        button("↑", () => { model.move(program.screens, i, -1); ctx.render(); }, { disabled: i === 0, title: "Move earlier" }),
-        button("↓", () => { model.move(program.screens, i, 1); ctx.render(); }, { disabled: i === program.screens.length - 1, title: "Move later" })),
+        button("^", () => { model.move(program.screens, i, -1); ctx.render(); }, { disabled: i === 0, title: "Move earlier" }),
+        button("v", () => { model.move(program.screens, i, 1); ctx.render(); }, { disabled: i === program.screens.length - 1, title: "Move later" })),
       h("button", { type: "button", class: "page-main", onclick: () => open(i) },
         h("strong", {}, model.screenLabel(screen, i)),
         h("span", { class: "muted" }, ` ${meta}`)),
@@ -92,10 +92,7 @@ export function homeView(ctx) {
           button("+ Add page", () => {
             program.screens.push(model.newScreen(program.screens.length + 1));
             open(program.screens.length - 1);
-          }, { kind: "primary", disabled: program.screens.length >= model.MAX_SCREENS }),
-          h("span", { class: "muted" }, program.screens.length > 1
-            ? "Pages show in this order, each for its time, and then it starts over."
-            : "With one page the display just stays on it."))),
+          }, { kind: "primary", disabled: program.screens.length >= model.MAX_SCREENS }))),
       warnings.length === 0 ? null : h("section", { class: "card warnings" },
         h("h2", {}, "Check these"),
         h("ul", {}, warnings.map((w) => h("li", {}, h("button", { type: "button", class: "link", onclick: () => open(w.screen, w.element) }, w.text)))))),

@@ -16,7 +16,19 @@ deliberately ugly debug page (a text box and a ping button), kept for poking at 
 | `task app:test` | all JS tests |
 | `task app:vectors` | regenerate `test/vectors.json` after changing `controller/crypto.py` |
 
-Deploying means copying `index.html`, `css/` and `js/` to any static host over https. The receiver's code screen
+Deploying means copying `index.html`, `css/`, `fonts/` and `js/` to any static host over https.
+
+**Look.** The UI is paper and ink, like the display, set in the display's own font. `fonts/font.ttf` is a copy of
+`driver/assets/font.ttf` (a test fails if they drift apart). It is the pixel font RCT2 by Qimplef, under
+CC BY-SA (see `fonts/NOTICE.txt`). It is drawn on a 16px grid; body text is 24px (crisp on 2x screens, a little
+softer on 1x) and the large text uses multiples of 16. There is never any bold, and the UI's own text sticks to ASCII (the font has no arrows, ellipsis, braces and so on). Colour is kept for meaning:
+element boxes, errors, warnings and success.
+
+**Fonts for text elements.** The `font` field is a dropdown that shows each font's name in that font (`js/ui/fonts.js` is the
+list). The browser copies (`fonts/NAME.woff2`) are the same fonts the display uses (`driver/assets/NAME.ttf`), cut down to
+Latin by `driver/font-candidates/prepare.py` and served from the app itself, so the picker works offline and makes no
+requests to Google. To add one: run `prepare.py` on the downloaded font, put the `.ttf` in `driver/assets`, the `.woff2` in
+`app/fonts`, an `@font-face` in `css/app.css` and a line in `fonts.js` (a test checks they agree), then copy the `.ttf` to the Pi. The receiver's code screen
 points users at `_UI_URL` in `controller/receiver.py`.
 
 ## The UI
@@ -27,7 +39,11 @@ points users at `_UI_URL` in `controller/receiver.py`.
    time on screen. A page opens in the editor. Pages can be added, reordered and deleted, and there is a default time per page.
 3. The **editor** has the page's name, time and disabled flag, a **mini display** (250 × 122) with a colored box per element
    to check the layout, and a card per element with a plain input for every field the Pi accepts. Elements are drawn in
-   order, so the arrows change what overlaps what. Images take an uploaded `.pbm`. Text and images can be fetched from a URL.
+   order, so the arrows change what overlaps what. Text and images can be fetched from a URL.
+   An image element has a small **bitmap editor**: upload a `.pbm` (P1 or P4) or make a blank one at any size up to
+   512×512, then draw on the grid by dragging (a black/white pen toggle, grid lines on/off, undo, clear, invert, resize).
+   **Download** gives the current image back as a `.pbm`, so it can be reused elsewhere. Strokes are saved into the
+   config when you lift the pen; a P1 upload is saved as P4 from the first stroke.
 4. **Send to Pi** writes the whole program (`setScreens`). The Pi checks all of it; if it refuses, its reasons are shown against
    the page and element they are about, and nothing on the display changes. The bar says whether what you see matches the Pi.
 5. **Settings** has the WiFi network and password (`setNetwork`). **Log** shows everything the app has done since the page

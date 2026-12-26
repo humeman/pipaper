@@ -4,6 +4,7 @@ import os
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 _dir = tempfile.mkdtemp(prefix="pipaper-test-")
 os.environ["PIPAPER_CONFIG"] = f"{_dir}/config.json"
@@ -135,6 +136,22 @@ class ReceiverTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res, {"ok": True, "config": {"screens": [{"type": "TEXT", "config": {"text": "ORIGINAL"}}]}})
         os.remove(config._CONFIG)
         self.assertEqual(await self.ask({"get_config": {}}), {"ok": True})   # nothing to report: no `config`
+
+    async def test_a_network_that_will_not_join_is_reported_not_a_crash(self):
+        from controller import nmcli
+
+        async def refuse(ssid, passkey):
+            raise nmcli.NetworkError(f'The display can\'t find a network called "{ssid}".')
+
+        with mock.patch.object(nmcli, "set_network", refuse):
+            res = await self.ask({"set_network": {"ssid": "Nope", "passkey": "pw"}})
+        self.assertEqual(res, {"ok": False, "error": 'The display can\'t find a network called "Nope".'})
+
+        async def worked(ssid, passkey):
+            pass
+
+        with mock.patch.object(nmcli, "set_network", worked):
+            self.assertTrue((await self.ask({"set_network": {"ssid": "Yes", "passkey": "pw"}}))["ok"])
 
     async def test_invalid_request_says_why(self):
         req = {"set_screens": {"screens": [{"type": "LAYOUT", "config": {"elements": [{"type": "text", "text": "x", "algin": "left"}]}}]}}

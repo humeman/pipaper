@@ -193,7 +193,7 @@ class Scheduler:
         for element in screen.sourced_elements():
             source = element.source
             assert source is not None
-            ref = SourceRef(kind = element.type, url = source.url, key = source.key)  # type: ignore[arg-type]
+            ref = SourceRef(kind = element.type, url = source.url, key = source.key, insecure = bool(source.insecure))  # type: ignore[arg-type]
             refs[ref] = min(refs.get(ref, 1 << 30), source.refresh or DEFAULT_REFRESH)
         return refs
 
@@ -247,7 +247,7 @@ class Scheduler:
             for element in out["config"]["elements"]:
                 source = element.pop("source", None)
                 if source is not None:
-                    entry = self._cache.get(SourceRef(element["type"], source["url"], source.get("key")))
+                    entry = self._cache.get(SourceRef(element["type"], source["url"], source.get("key"), bool(source.get("insecure"))))
                     value = entry.value if entry else None
                     if element["type"] == "text":
                         # The driver reads {braces} as placeholders; fetched text is just text.

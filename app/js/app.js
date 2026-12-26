@@ -116,9 +116,7 @@ export function createApp(doc, { createTransport, isSupported = WebBluetoothTran
   // ---------------------------------------------------------------- start
 
   if (!isSupported) {
-    $("support").textContent = "This browser has no Web Bluetooth. Use Chrome or Edge (desktop or Android), on https:// or http://localhost.";
-  } else {
-    $("support").textContent = "Web Bluetooth is available.";
+    $("support").textContent = "This browser has no Web Bluetooth. Use Chrome or Edge.";
   }
   render();
   log("ready");

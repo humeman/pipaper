@@ -12,7 +12,7 @@ from . import pbm
 MAX_TEXT_BYTES = 4096
 MAX_IMAGE_BYTES = 128 * 1024
 
-FETCH_TIMEOUT_SECONDS = 5.0
+FETCH_TIMEOUT_SECONDS = 10.0
 
 
 class FetchError(Exception):
@@ -27,6 +27,7 @@ class SourceRef:
     kind: Literal["text", "image"]
     url: str
     key: str | None = field(default = None)
+    insecure: bool = False   # don't verify the server's certificate
 
     def __repr__(self) -> str:
         # Urls often carry tokens in the query and the key is a secret: show neither.
@@ -39,13 +40,22 @@ class SourceRef:
 
 class Fetcher:
     def __init__(self) -> None:
-        self._client: httpx.AsyncClient | None = None
+        # Verifying and non-verifying connections never share a client (or a pool).
+        self._clients: dict[bool, httpx.AsyncClient] = {}
+
+    def _client(self, insecure: bool) -> httpx.AsyncClient:
+        if insecure not in self._clients:
+            # Redirects are refused, not followed, so a key can't be carried to another host.
+            self._clients[insecure] = httpx.AsyncClient(
+                follow_redirects = False,
+                headers = {"User-Agent": "pipaper"},
+                verify = not insecure,
+            )
+        return self._clients[insecure]
 
     async def fetch(self, ref: SourceRef) -> str | bytes:
         """GET the source. Text comes back as a string, images as validated PBM bytes."""
-        if self._client is None:
-            # Redirects are refused, not followed, so a key can't be carried to another host.
-            self._client = httpx.AsyncClient(follow_redirects = False, headers = {"User-Agent": "pipaper"})
+        client = self._client(ref.insecure)
 
         headers = {"Accept": "text/plain" if ref.kind == "text" else "application/octet-stream"}
         if ref.key:
@@ -55,7 +65,7 @@ class Fetcher:
         body = bytearray()
         try:
             async with asyncio.timeout(FETCH_TIMEOUT_SECONDS * 2):
-                async with self._client.stream("GET", ref.url, headers = headers, timeout = FETCH_TIMEOUT_SECONDS) as res:
+                async with client.stream("GET", ref.url, headers = headers, timeout = FETCH_TIMEOUT_SECONDS) as res:
                     if res.status_code != 200:
                         raise FetchError(f"{ref.host}: HTTP {res.status_code}")
                     declared = res.headers.get("content-length", "")
@@ -82,9 +92,9 @@ class Fetcher:
         return bytes(body)
 
     async def close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
+        clients, self._clients = list(self._clients.values()), {}
+        for client in clients:
+            await client.aclose()
 
 
 def clean_text(raw: bytes) -> str:

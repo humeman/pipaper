@@ -10,6 +10,7 @@
 //   text    several lines; empty is kept (an empty text is not the same as no text)
 //   bool    unset / true / false
 //   enum    one of `options`, or unset
+//   font    one of the fonts in fonts.js, shown in its own face
 
 const ALIGNS = ["left", "center", "right"];
 const VALIGNS = ["top", "middle", "bottom"];
@@ -33,7 +34,7 @@ export const FIELDS = Object.freeze({
   text: {
     position: box.position,
     content: [
-      { key: "text", kind: "text", keepEmpty: true, wide: true, hint: "{time} {date} {hostname} {ip} are filled in on the Pi; {{ and }} are literal braces" },
+      { key: "text", kind: "text", keepEmpty: true, wide: true, hint: "{time} {date} {hostname} {ip} are filled in on the Pi, {{ and }} are literal braces." },
     ],
     style: [
       { key: "size", kind: "size", hint: "pixels (4-500) or fit" },
@@ -42,7 +43,7 @@ export const FIELDS = Object.freeze({
       { key: "valign", kind: "enum", options: VALIGNS },
       { key: "line_spacing", kind: "int", min: -50, max: 200 },
       { key: "overflow", kind: "enum", options: ["clip", "ellipsis"] },
-      { key: "font", kind: "string", hint: "NAME of a .ttf on the Pi" },
+      { key: "font", kind: "font", hint: "which font on the display" },
       ...box.style,
     ],
     source: true,
@@ -51,7 +52,7 @@ export const FIELDS = Object.freeze({
     position: box.position,
     content: [
       { key: "pbm", kind: "pbm" },
-      { key: "asset", kind: "string", hint: "name of a .pbm on the Pi, e.g. logo.pbm" },
+      { key: "asset", kind: "string", hint: "name of a .pbm on the Pi" },
     ],
     style: [
       { key: "scale", kind: "int", min: 1, max: 16 },
@@ -87,6 +88,7 @@ export const SOURCE_FIELDS = Object.freeze([
   { key: "url", kind: "string", wide: true, hint: "http:// or https://" },
   { key: "key", kind: "secret", hint: "sent as a bearer token; optional" },
   { key: "refresh", kind: "int", min: 10, max: 86400, hint: "seconds (default 60)" },
+  { key: "insecure", kind: "bool", hint: "true accepts a self-signed certificate and trusts the network" },
 ]);
 
 /**

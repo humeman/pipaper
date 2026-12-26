@@ -6,10 +6,9 @@ import { h } from "../dom.js";
 import { FIELDS, SOURCE_FIELDS, formatValue, parseInput } from "../fields.js";
 import { createMinimap } from "../minimap.js";
 import * as model from "../model.js";
-import { parsePbm, pbmSizeOf, toBase64 } from "../pbm.js";
+import { pbmControl } from "./bitmap_editor.js";
+import { fontPicker } from "./font_picker.js";
 import { button, sendBar, topbar } from "./parts.js";
-
-const MAX_UPLOAD_BYTES = 48 * 1024;   // a request can be 64 KB in all, and base64 adds a third
 
 function setOrDelete(object, key, value) {
   if (value === undefined) delete object[key];
@@ -20,6 +19,13 @@ function setOrDelete(object, key, value) {
 
 /** One labelled input bound to `target[def.key]`. `touch` is called after every edit. */
 function control(def, target, touch) {
+  if (def.kind === "font") {
+    return h("div", { class: "field" },
+      h("span", { class: "label" }, def.key),
+      fontPicker({ value: target[def.key], onChange: (id) => { setOrDelete(target, def.key, id); touch(); } }),
+      def.hint ? h("small", { class: "hint" }, def.hint) : null);
+  }
+
   const value = formatValue(def, target[def.key]);
   let input;
 
@@ -49,48 +55,6 @@ function control(def, target, touch) {
     h("span", { class: "label" }, def.key),
     input,
     def.hint ? h("small", { class: "hint" }, def.hint) : null);
-}
-
-/** Upload a PBM into `el.pbm`, or clear it. */
-function pbmControl(ctx, el, touch, redraw) {
-  const info = h("small", { class: "hint" });
-  const showInfo = () => {
-    const size = pbmSizeOf(el.pbm);
-    info.className = "hint";
-    info.textContent = el.pbm === undefined
-      ? "Upload a .pbm (P1 or P4, 1 bit). PNGs and the like need converting first."
-      : size ? `Uploaded image, ${size.width}×${size.height} px.` : "The stored image can't be read as a PBM.";
-  };
-  showInfo();
-
-  const file = h("input", {
-    type: "file", accept: ".pbm,image/x-portable-bitmap",
-    onchange: async () => {
-      const chosen = file.files?.[0];
-      if (!chosen) return;
-      try {
-        const bytes = new Uint8Array(await chosen.arrayBuffer());
-        if (bytes.length > MAX_UPLOAD_BYTES) throw new Error(`that file is ${bytes.length} bytes; the limit is ${MAX_UPLOAD_BYTES}`);
-        const { width, height, format } = parsePbm(bytes);
-        el.pbm = toBase64(bytes);
-        ctx.log.add(`uploaded ${chosen.name}: ${format}, ${width}x${height}, ${bytes.length} bytes`);
-        touch();
-        redraw();
-      } catch (e) {
-        file.value = "";
-        info.className = "hint bad";
-        info.textContent = `Couldn't use that file: ${e.message}.`;
-        ctx.log.add(`upload of ${chosen.name} refused: ${e.message}`, "warn");
-      }
-    },
-  });
-
-  return h("div", { class: "field wide" },
-    h("span", { class: "label" }, "pbm"),
-    h("div", { class: "row" },
-      file,
-      el.pbm === undefined ? null : button("Remove image", () => { delete el.pbm; touch(); redraw(); })),
-    info);
 }
 
 function sourceSection(el, touch, redraw) {
@@ -157,9 +121,9 @@ function elementCard(ctx, screen, index, refresh, redraw) {
       h("strong", {}, `${index + 1}. ${el.type}`),
       summary),
     h("div", { class: "el-buttons" },
-      button("↑", () => { state.selected = model.move(list, index, -1); redraw(); }, { disabled: index === 0, title: "Draw earlier (further back)" }),
-      button("↓", () => { state.selected = model.move(list, index, 1); redraw(); }, { disabled: index === list.length - 1, title: "Draw later (on top)" }),
-      button("✕", () => {
+      button("^", () => { state.selected = model.move(list, index, -1); redraw(); }, { disabled: index === 0, title: "Draw earlier (further back)" }),
+      button("v", () => { state.selected = model.move(list, index, 1); redraw(); }, { disabled: index === list.length - 1, title: "Draw later (on top)" }),
+      button("x", () => {
         list.splice(index, 1);
         state.selected = null;
         ctx.log.add(`deleted element ${index + 1}`);
@@ -272,11 +236,10 @@ export function editorView(ctx) {
         h("section", { class: "card preview" },
           minimap.el,
           h("p", { class: "muted caption" },
-            `${model.DISPLAY.width} × ${model.DISPLAY.height} px. Each colored box is where an element sits (not what it looks like). Tap one to edit it.`)),
+            `${model.DISPLAY.width} x ${model.DISPLAY.height} px`)),
         h("section", { class: "card elements-card" },
           h("div", { class: "card-head" },
-            h("h2", {}, "Elements"),
-            h("span", { class: "muted" }, "Drawn top to bottom: later ones sit on top.")),
+            h("h2", {}, "Elements")),
           emptyEl,
           elementsEl,
           h("div", { class: "row add-row" },

@@ -12,7 +12,7 @@ export function welcomeView(ctx) {
   const connecting = client.state === ClientState.CONNECTING;
 
   return h("main", { class: "hero" },
-    h("h1", {}, "epaper"),
+    h("h1", {}, "pipaper"),
     h("button", {
       type: "button", class: "primary big", disabled: !isSupported || connecting,
       // Straight from the click: the browser only shows its device chooser inside a user gesture.
@@ -21,7 +21,7 @@ export function welcomeView(ctx) {
         state.view = "loading";
         state.code = "";
       }),
-    }, connecting ? "Connecting…" : "Connect"),
+    }, connecting ? "Connecting..." : "Connect"),
     connecting ? h("p", { class: "muted" }, "Choose your display in the browser's list.") : null,
     noticeEl(state.notice),
     isSupported ? null : h("p", { class: "notice error", role: "alert" },
@@ -66,12 +66,12 @@ export function pairView(ctx) {
   });
 
   return h("main", { class: "hero" },
-    h("h1", {}, "epaper"),
+    h("h1", {}, "pipaper"),
     h("form", { class: "pair", onsubmit: submit },
       h("p", {}, "Type the code shown on the display."),
       h("div", { class: "pair-row" },
         input,
-        h("button", { type: "submit", class: "primary", disabled: checking }, checking ? "Checking…" : "Pair")),
+        h("button", { type: "submit", class: "primary", disabled: checking }, checking ? "Checking..." : "Pair")),
       noticeEl(state.notice)),
     button("Cancel", () => ctx.disconnect(), { kind: "link" }));
 }
@@ -80,13 +80,13 @@ export function loadingView(ctx) {
   const { state } = ctx;
   if (state.loadError) {
     return h("main", { class: "hero" },
-      h("h1", {}, "epaper"),
+      h("h1", {}, "pipaper"),
       h("p", { class: "notice error", role: "alert" }, `Couldn't read the display's settings: ${state.loadError}`),
       h("div", { class: "row" },
         button("Try again", () => ctx.loadConfig(), { kind: "primary" }),
         button("Disconnect", () => ctx.disconnect())));
   }
   return h("main", { class: "hero" },
-    h("h1", {}, "epaper"),
-    spinner("Loading the display's settings…"));
+    h("h1", {}, "pipaper"),
+    spinner("Loading the display's settings..."));
 }

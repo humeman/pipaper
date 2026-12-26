@@ -26,7 +26,7 @@ export function settingsView(ctx) {
       noticeEl(state.notice),
       h("form", { class: "card", onsubmit: submit },
         h("h2", {}, "WiFi"),
-        h("p", { class: "muted" }, "The network the display should join. It leaves the one it is on now, so if it can't join this one you may need to reach it some other way."),
+        h("p", { class: "muted" }, "The network the display should join. It can only use 2.4 GHz WiFi."),
         h("label", { class: "field" },
           h("span", { class: "label" }, "Network name (SSID)"),
           h("input", { type: "text", value: form.ssid, autocomplete: "off", autocapitalize: "off", spellcheck: false, required: true, oninput: (e) => { form.ssid = e.target.value; } })),
@@ -34,7 +34,6 @@ export function settingsView(ctx) {
           h("span", { class: "label" }, "Password"),
           h("input", { type: "password", value: form.password, autocomplete: "off", oninput: (e) => { form.password = e.target.value; } })),
         h("div", { class: "row" },
-          h("button", { type: "submit", class: "primary", disabled: busy }, busy ? "Setting…" : "Set"),
+          h("button", { type: "submit", class: "primary", disabled: busy }, busy ? "Setting..." : "Set"),
           busy ? h("span", { class: "muted" }, "This can take up to a minute.") : null))));
 }
-

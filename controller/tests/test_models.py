@@ -82,6 +82,7 @@ class ModelsTest(unittest.TestCase):
             {"type": "text", "text": "{time}", "source": {"url": "http://10.0.0.5/t"}},
             {"type": "image", "source": {"url": "http://10.0.0.5/c.pbm"}},
             {"type": "image", "asset": "logo.pbm", "source": {"url": "http://10.0.0.5/c.pbm"}},
+            {"type": "text", "source": {"url": "https://nas.lan/t", "insecure": True}},
         )
         parse(screens(good))
 
@@ -97,6 +98,7 @@ class ModelsTest(unittest.TestCase):
         self.assertIn("pattern", bad({"url": "https://h/x", "key": "a\r\nX-Evil: 1"}))
         self.assertIn("greater than or equal to 10", bad({"url": "https://h/x", "refresh": 1}))
         self.assertIn("Extra inputs", bad({"url": "https://h/x", "token": "x"}))
+        self.assertIn("valid boolean", bad({"url": "https://h/x", "insecure": "yes"}))
         self.assertIn("url", bad({}))
         # Text needs text or a source; an image needs pbm, asset or a source, and not both of the first two.
         self.assertIn("text needs", error(screens(layout({"type": "text"}))))

@@ -23,8 +23,8 @@ export function topbar(ctx, { back, title, actions = [] } = {}) {
   return h("header", { class: "topbar" },
     h("div", { class: "topbar-left" },
       back
-        ? h("button", { type: "button", class: "link back", onclick: back.onclick }, `‹ ${back.label}`)
-        : h("span", { class: "brand" }, "epaper"),
+        ? h("button", { type: "button", class: "link back", onclick: back.onclick }, `< ${back.label}`)
+        : h("span", { class: "brand" }, "pipaper"),
       title ? h("span", { class: "topbar-title" }, title) : null),
     h("div", { class: "topbar-actions" }, actions));
 }
@@ -41,7 +41,7 @@ export function sendBar(ctx) {
     state.notice
       ? h("div", { class: `notice ${state.notice.kind}`, role: state.notice.kind === "error" ? "alert" : "status" },
         h("span", { class: "notice-text" }, state.notice.text),
-        h("button", { type: "button", class: "link", "aria-label": "Dismiss", onclick: () => ctx.dismissNotice() }, "✕"))
+        h("button", { type: "button", class: "link", "aria-label": "Dismiss", onclick: () => ctx.dismissNotice() }, "x"))
       : null,
     h("div", { class: "sendbar-row" },
     h("span", { class: "dirty-label", "data-dirty-label": true }),
@@ -51,5 +51,5 @@ export function sendBar(ctx) {
         type: "button", class: "primary", disabled: Boolean(state.busy) || empty,
         title: empty ? "Add a page first: the Pi needs at least one" : undefined,
         onclick: () => ctx.send(),
-      }, state.busy?.startsWith("send") ? "Sending…" : "Send to Pi"))));
+      }, state.busy?.startsWith("send") ? "Sending..." : "Send to Pi"))));
 }

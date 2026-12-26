@@ -322,7 +322,7 @@ class Receiver:
                     type = ConfigTypes.TEXT,
                     config = TextConfig(
                         text = f"Pairing code:\n{code}\n\n{_UI_URL}",
-                        max_size = 12
+                        max_size = 18
                     )
                 )
             )
@@ -422,13 +422,17 @@ class Receiver:
             ), key, gen)
 
         elif req.set_network:
-            await nmcli.set_network(
-                req.set_network.ssid,
-                req.set_network.passkey
-            )
-            await self._respond(Response(
-                ok = True
-            ), key, gen)
+            try:
+                await nmcli.set_network(
+                    req.set_network.ssid,
+                    req.set_network.passkey
+                )
+                res = Response(ok = True)
+            except nmcli.NetworkError as e:
+                # Not a crash: the network was wrong or out of reach. Say so.
+                print(f"set_network failed: {e}")
+                res = Response(ok = False, error = str(e))
+            await self._respond(res, key, gen)
 
         elif req.set_config:
             # A single config is a program of one screen.

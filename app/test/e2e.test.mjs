@@ -138,7 +138,10 @@ describe("client <-> real Receiver", { skip }, () => {
 
   it("reports a Pi-side failure and stays usable", async () => {
     await pair();
-    await assert.rejects(client.setNetwork("fail", "whatever1"), code(ErrorCode.REQUEST_FAILED));
+    await assert.rejects(
+      client.setNetwork("fail", "whatever1"),
+      (e) => e.code === ErrorCode.REQUEST_FAILED && e.message === '"fail" refused the password.',   // the reason, not "unexpected error"
+    );
     assert.equal(client.state, ClientState.READY);
     await client.setNetwork("HomeWifi", "correct horse");
     assert.deepEqual((await pi({ op: "nmcli_calls" })).calls.at(-1), { ssid: "HomeWifi", passkey: "correct horse" });

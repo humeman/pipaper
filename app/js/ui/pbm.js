@@ -25,10 +25,10 @@ const isSpace = (b) => b === 0x20 || (b >= 0x09 && b <= 0x0d);
 /**
  * Read a P1 or P4 header.
  * @param {Uint8Array} bytes the whole file
- * @returns {{ format: "P1" | "P4", width: number, height: number }}
+ * @returns {{ format: "P1" | "P4", width: number, height: number, offset: number }} offset: where the pixels start
  * @throws {Error} with a message fit to show the user
  */
-export function parsePbm(bytes) {
+export function readHeader(bytes) {
   const magic = String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0);
   if ((magic !== "P1" && magic !== "P4") || !isSpace(bytes[2])) {
     throw new Error("not a PBM file (it should start with P1 or P4)");
@@ -59,7 +59,13 @@ export function parsePbm(bytes) {
   i++;
 
   if (magic === "P4" && bytes.length - i < Math.ceil(width / 8) * height) throw new Error("the PBM's pixel data is truncated");
-  return { format: magic, width, height };
+  return { format: magic, width, height, offset: i };
+}
+
+/** Like readHeader, without the offset. */
+export function parsePbm(bytes) {
+  const { format, width, height } = readHeader(bytes);
+  return { format, width, height };
 }
 
 /** Size of a base64 PBM, or null if it can't be read. */

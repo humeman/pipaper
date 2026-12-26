@@ -2,9 +2,6 @@ version: '3'
 
 # Run from the repo root as `task controller:<name>`, or from this directory as
 # `task <name>`.
-#
-# Provisional: there is no controller code yet. `run` and `install` tasks will
-# be added alongside it.
 
 vars:
   VENV: .venv
@@ -25,6 +22,11 @@ tasks:
     desc: Run the controller tests (needs `task controller:setup` first).
     cmds:
       - "{{.VENV}}/bin/python -m unittest discover -s tests -t ."
+
+  install:
+    desc: Install to /opt/pipaper/controller and (re)start the systemd service. Asks for sudo.
+    cmds:
+      - sudo ./install.sh
 
   clean:
     desc: Remove the virtualenv.

@@ -1,0 +1,11 @@
+font.ttf is "RCT2" by Qimplef (copyright 2011), licensed under Creative Commons Attribution-ShareAlike.
+It is a copy of driver/assets/font.ttf, the font the e-paper display uses; keep the two identical (a test checks).
+Modified from the original: a degree sign (U+00B0, a 4x4-pixel ring) was added, and the original's digital signature
+was removed. Under the same license, CC BY-SA.
+
+The other fonts are from Google Fonts (github.com/google/fonts, ofl/), under the SIL Open Font License 1.1. Each one's
+license text, with its copyright holders, is in licenses/. They are the same fonts the display can use
+(driver/assets/NAME.ttf), here as NAME.woff2 so the app can show their names in their own typeface. Both copies are
+the Latin subset made by driver/font-candidates/prepare.py (variable fonts pinned to Regular).
+
+  JetBrains Mono, Unbounded, Righteous, VT323, Changa One, Lilita One, Bungee, Press Start 2P
